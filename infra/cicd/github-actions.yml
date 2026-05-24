@@ -1,0 +1,74 @@
+name: AuctioX Global CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Monorepo Dependencies
+        run: npm ci
+
+      - name: Compile and Lint
+        run: |
+          npm run build --workspaces --if-present
+          npm run lint --workspaces --if-present
+
+      - name: Execute Tests
+        run: npm run test --workspaces --if-present
+
+  build-and-deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and Push Backend Image
+        run: |
+          docker build -t ${{ steps.login-ecr.outputs.registry }}/auctiox-backend:latest -f infra/docker/Dockerfile.backend .
+          docker push ${{ steps.login-ecr.outputs.registry }}/auctiox-backend:latest
+
+      - name: Build and Push Web Image
+        run: |
+          docker build -t ${{ steps.login-ecr.outputs.registry }}/auctiox-web:latest -f infra/docker/Dockerfile.web .
+          docker push ${{ steps.login-ecr.outputs.registry }}/auctiox-web:latest
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.2'
+
+      - name: Update Kubeconfig
+        run: aws eks update-kubeconfig --name auctiox-eks --region us-east-1
+
+      - name: Deploy Kubernetes Manifests
+        run: |
+          kubectl apply -f infra/k8s/deployment.yaml
+          kubectl rollout status deployment/auctiox-backend
+          kubectl rollout status deployment/auctiox-web

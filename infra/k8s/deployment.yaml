@@ -1,0 +1,166 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auctiox-backend
+  namespace: default
+  labels:
+    app: auctiox-backend
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: auctiox-backend
+  template:
+    metadata:
+      labels:
+        app: auctiox-backend
+    spec:
+      containers:
+        - name: backend
+          image: auctiox/backend:latest
+          ports:
+            - containerPort: 4000
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: database-secrets
+                  key: database-url
+            - name: REDIS_URL
+              value: "redis://auctiox-redis-service:6379"
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auth-secrets
+                  key: jwt-secret
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          readinessProbe:
+            httpGet:
+              path: /api/v1/auctions/active
+              port: 4000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auctiox-backend-service
+  namespace: default
+spec:
+  selector:
+    app: auctiox-backend
+  ports:
+    - protocol: TCP
+      port: 4000
+      targetPort: 4000
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auctiox-web
+  namespace: default
+  labels:
+    app: auctiox-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: auctiox-web
+  template:
+    metadata:
+      labels:
+        app: auctiox-web
+    spec:
+      containers:
+        - name: web
+          image: auctiox/web:latest
+          ports:
+            - containerPort: 3000
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "300m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auctiox-web-service
+  namespace: default
+spec:
+  selector:
+    app: auctiox-web
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 3000
+  type: NodePort
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: auctiox-backend-hpa
+  namespace: default
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: auctiox-backend
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 75
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: auctiox-ingress
+  namespace: default
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: auctiox.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: auctiox-web-service
+                port:
+                  number: 80
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: auctiox-backend-service
+                port:
+                  number: 4000
+          - path: /socket.io
+            pathType: Prefix
+            backend:
+              service:
+                name: auctiox-backend-service
+                port:
+                  number: 4000
+  tls:
+    - hosts:
+        - auctiox.com
+      secretName: auctiox-tls-cert

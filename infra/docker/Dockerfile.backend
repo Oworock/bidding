@@ -1,0 +1,35 @@
+# Step 1: Base build stage
+FROM node:20-alpine AS builder
+
+WORKDIR /usr/src/app
+
+# Copy root and workspaces package files
+COPY package*.json ./
+COPY tsconfig.json ./
+COPY packages/common ./packages/common
+COPY packages/database ./packages/database
+COPY apps/backend ./apps/backend
+
+# Install dependencies and build shared packages + backend
+RUN npm ci
+RUN npm run build --workspace=packages/common
+RUN npm run build --workspace=packages/database
+RUN npm run build --workspace=apps/backend
+
+# Step 2: Production execution stage
+FROM node:20-alpine AS runner
+
+WORKDIR /usr/src/app
+
+COPY package*.json ./
+COPY --from=builder /usr/src/app/node_modules ./node_modules
+COPY --from=builder /usr/src/app/packages ./packages
+COPY --from=builder /usr/src/app/apps/backend/dist ./apps/backend/dist
+COPY --from=builder /usr/src/app/apps/backend/package.json ./apps/backend/package.json
+
+EXPOSE 4000
+
+ENV PORT=4000
+ENV NODE_ENV=production
+
+CMD ["node", "apps/backend/dist/main"]

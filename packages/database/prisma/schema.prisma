@@ -1,0 +1,177 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  GUEST
+  BUYER
+  SELLER
+  AUCTIONEER
+  VENDOR
+  MODERATOR
+  SUPPORT
+  FINANCE
+  SUPERADMIN
+  ENTERPRISE
+}
+
+enum AuctionType {
+  ENGLISH
+  DUTCH
+  SEALED
+  REVERSE
+  PENNY
+  BUY_NOW
+}
+
+enum AuctionStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum BidStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  OUTBID
+  WON
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  REFUNDED
+  FAILED
+}
+
+enum EscrowStatus {
+  HELD
+  RELEASED
+  REFUNDED
+  DISPUTED
+}
+
+model Tenant {
+  id            String   @id @default(uuid())
+  name          String
+  domain        String   @unique
+  status        String   @default("ACTIVE")
+  configuration Json     @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  users         User[]
+
+  @@map("tenants")
+}
+
+model User {
+  id                   String        @id @default(uuid())
+  tenantId             String
+  tenant               Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email                String        @unique
+  passwordHash         String
+  name                 String
+  role                 UserRole      @default(BUYER)
+  status               String        @default("ACTIVE")
+  kycVerified          Boolean       @default(false)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  products             Product[]     @relation("SellerProducts")
+  bids                 Bid[]         @relation("BidderBids")
+  auctionsWon          Auction[]     @relation("HighestBidderAuctions")
+  transactionsAsBuyer  Transaction[] @relation("BuyerTransactions")
+  transactionsAsSeller Transaction[] @relation("SellerTransactions")
+
+  @@map("users")
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  sellerId    String
+  seller      User     @relation("SellerProducts", fields: [sellerId], references: [id], onDelete: Cascade)
+  title       String
+  description String   @db.Text
+  category    String
+  images      String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  auction     Auction?
+
+  @@map("products")
+}
+
+model Auction {
+  id                      String        @id @default(uuid())
+  productId               String        @unique
+  product                 Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type                    AuctionType
+  startingBid             Float
+  reservePrice            Float?
+  buyNowPrice             Float?
+  currentHighestBid       Float         @default(0.0)
+  highestBidderId         String?
+  highestBidder           User?         @relation("HighestBidderAuctions", fields: [highestBidderId], references: [id])
+  startTime               DateTime
+  endTime                 DateTime
+  status                  AuctionStatus @default(DRAFT)
+  antiSnipingDurationSecs Int           @default(30)
+  antiSnipingExtensionSecs Int          @default(120)
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+  bids                    Bid[]
+  transactions            Transaction[]
+
+  @@map("auctions")
+}
+
+model Bid {
+  id             String    @id @default(uuid())
+  auctionId      String
+  auction        Auction   @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  bidderId       String
+  bidder         User      @relation("BidderBids", fields: [bidderId], references: [id], onDelete: Cascade)
+  amount         Float
+  isProxy        Boolean   @default(false)
+  maxProxyAmount Float?
+  status         BidStatus @default(PENDING)
+  createdAt      DateTime  @default(now())
+
+  @@map("bids")
+}
+
+model Transaction {
+  id                String            @id @default(uuid())
+  auctionId         String
+  auction           Auction           @relation(fields: [auctionId], references: [id])
+  buyerId           String
+  buyer             User              @relation("BuyerTransactions", fields: [buyerId], references: [id])
+  sellerId          String
+  seller            User              @relation("SellerTransactions", fields: [sellerId], references: [id])
+  amount            Float
+  status            TransactionStatus @default(PENDING)
+  paymentGatewayRef String            @unique
+  createdAt         DateTime          @default(now())
+  escrow            Escrow?
+
+  @@map("transactions")
+}
+
+model Escrow {
+  id            String       @id @default(uuid())
+  transactionId String       @unique
+  transaction   Transaction  @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  amount        Float
+  status        EscrowStatus @default(HELD)
+  releaseDate   DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@map("escrows")
+}
