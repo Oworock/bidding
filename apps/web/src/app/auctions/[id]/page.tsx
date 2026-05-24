@@ -13,6 +13,7 @@ export default function AuctionDetailPage({ params }: { params: { id: string } }
   const [bidHistory, setBidHistory] = useState<any[]>([]);
   const [alertMsg, setAlertMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isExtended, setIsExtended] = useState(false);
+  const [activeMediaIndex, setActiveMediaIndex] = useState<number>(0);
 
   // 1. Fetch local auction metadata from store (loaded from dashboard/page)
   useEffect(() => {
@@ -161,13 +162,72 @@ export default function AuctionDetailPage({ params }: { params: { id: string } }
         
         {/* Left Side: Product Media & Info */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="relative rounded-2xl overflow-hidden border border-dark-border bg-zinc-950 h-96 sm:h-[450px]">
-            <img 
-              src={auction.product.images[0]} 
-              alt={auction.product.title}
-              className="w-full h-full object-cover"
-            />
-          </div>
+          {(() => {
+            const mediaList = auction.product.media || 
+              (auction.product.images || []).map((imgUrl: string) => ({ url: imgUrl, type: 'image' })) || 
+              [{ url: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&q=80&w=800', type: 'image' }];
+            
+            return (
+              <div className="space-y-4">
+                <div className="relative rounded-2xl overflow-hidden border border-dark-border bg-zinc-950 h-96 sm:h-[450px] flex items-center justify-center">
+                  {mediaList[activeMediaIndex]?.type === 'video' ? (
+                    <video 
+                      src={mediaList[activeMediaIndex]?.url} 
+                      className="w-full h-full object-cover" 
+                      controls 
+                      autoPlay 
+                      loop 
+                      muted
+                    />
+                  ) : (
+                    <img 
+                      src={mediaList[activeMediaIndex]?.url} 
+                      alt={auction.product.title}
+                      className="w-full h-full object-cover"
+                    />
+                  )}
+                </div>
+
+                {/* Media Carousel Thumbnails */}
+                {mediaList.length > 1 && (
+                  <div className="flex gap-3 overflow-x-auto py-1">
+                    {mediaList.map((m: any, idx: number) => (
+                      <button
+                        key={idx}
+                        onClick={() => setActiveMediaIndex(idx)}
+                        className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 shrink-0 transition-all ${
+                          idx === activeMediaIndex ? 'border-brand-500 scale-105' : 'border-zinc-800 hover:border-zinc-700'
+                        }`}
+                      >
+                        {m.type === 'video' ? (
+                          <div className="relative w-full h-full">
+                            <video 
+                              src={m.url} 
+                              className="w-full h-full object-cover pointer-events-none" 
+                              muted 
+                            />
+                            <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                              <span className="text-[10px] text-white">▶</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <img 
+                            src={m.url} 
+                            alt="thumbnail" 
+                            className="w-full h-full object-cover"
+                          />
+                        )}
+                        {/* Badge */}
+                        <span className="absolute bottom-1 right-1 text-[8px] font-bold bg-black/80 px-1 py-0.5 rounded text-zinc-400 capitalize">
+                          {m.type}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="p-6 rounded-2xl border border-dark-border bg-zinc-950 space-y-4">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white">{auction.product.title}</h1>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '@/store/useStore';
 import { ArrowUpRight, ArrowDownLeft, ShieldCheck, Wallet, RefreshCw, AlertCircle } from 'lucide-react';
 
@@ -8,6 +8,11 @@ export default function WalletPage() {
   const { balance, addBalance } = useStore();
   const [depositAmount, setDepositAmount] = useState<string>('5000');
   const [depositSuccess, setDepositSuccess] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Mock list of escrows held
   const mockEscrows = [
@@ -54,7 +59,9 @@ export default function WalletPage() {
         <div className="md:col-span-2 p-6 rounded-2xl border border-dark-border bg-gradient-to-tr from-brand-950/20 via-zinc-950 to-zinc-950 flex flex-col justify-between gap-6">
           <div className="space-y-2">
             <span className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Spendable Liquid Balance</span>
-            <div className="text-4xl sm:text-5xl font-black text-white">${balance.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
+            <div className="text-4xl sm:text-5xl font-black text-white">
+              {mounted ? `$${balance.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : '$25,000.00'}
+            </div>
           </div>
 
           <div className="flex items-center gap-2 text-xs text-zinc-500 border-t border-zinc-900 pt-4">

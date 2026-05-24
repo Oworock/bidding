@@ -10,9 +10,50 @@ export default function SellerDashboard() {
   const [category, setCategory] = useState('Collectibles');
   const [startingBid, setStartingBid] = useState('1000');
   const [description, setDescription] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+  
+  // Media Upload States
+  const [mediaList, setMediaList] = useState<{ id: string; url: string; type: 'image' | 'video'; name: string }[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [dragOver, setDragOver] = useState(false);
+  
   const [isGenerating, setIsGenerating] = useState(false);
   const [listSuccess, setListSuccess] = useState(false);
+
+  // Simulated Media File Ingestion
+  const simulateFileUpload = (files: FileList | File[]) => {
+    setUploading(true);
+    setUploadProgress(0);
+    
+    let progress = 0;
+    const interval = setInterval(() => {
+      progress += Math.floor(Math.random() * 15) + 8;
+      if (progress >= 100) {
+        progress = 100;
+        clearInterval(interval);
+        
+        const newMedia = Array.from(files).map((file) => {
+          const type = file.type.startsWith('video/') ? 'video' : 'image';
+          return {
+            id: `media-${Math.random().toString(36).substring(7)}`,
+            url: URL.createObjectURL(file),
+            type: type as 'image' | 'video',
+            name: file.name
+          };
+        });
+        
+        setMediaList((prev) => [...prev, ...newMedia]);
+        setUploading(false);
+        setUploadProgress(0);
+      } else {
+        setUploadProgress(progress);
+      }
+    }, 120);
+  };
+
+  const handleRemoveMedia = (id: string) => {
+    setMediaList((prev) => prev.filter((item) => item.id !== id));
+  };
 
   // Mock AI Generator that calls local description intelligence
   const handleAIGenerate = () => {
@@ -22,7 +63,13 @@ export default function SellerDashboard() {
       setDescription(
         `This is a premium, verified listing for ${title}. Professionally inspected, high quality, and available for global bidding. Secure checkout and escrow guarantee.`
       );
-      setImageUrl(`https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&q=80&w=800`); // mock shoe image
+      const mockImage = {
+        id: `media-${Math.random().toString(36).substring(7)}`,
+        url: `https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&q=80&w=800`,
+        type: 'image' as 'image' | 'video',
+        name: 'ai-generated-shoe-catalog.jpg'
+      };
+      setMediaList(prev => [...prev, mockImage]);
       setIsGenerating(false);
     }, 1200);
   };
@@ -32,6 +79,8 @@ export default function SellerDashboard() {
     if (!title || !startingBid) return;
 
     const newAuctionId = `auction-${Math.random().toString(36).substring(7)}`;
+    const defaultMedia = [{ url: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&q=80&w=800', type: 'image' }];
+    
     const newAuction = {
       id: newAuctionId,
       startingBid: parseFloat(startingBid),
@@ -42,7 +91,8 @@ export default function SellerDashboard() {
         title,
         description,
         category,
-        images: [imageUrl || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&q=80&w=800']
+        images: mediaList.length > 0 ? mediaList.map(m => m.url) : [defaultMedia[0].url],
+        media: mediaList.length > 0 ? mediaList.map(m => ({ url: m.url, type: m.type })) : defaultMedia
       },
       highestBidder: null
     };
@@ -54,7 +104,7 @@ export default function SellerDashboard() {
     setTitle('');
     setDescription('');
     setStartingBid('1000');
-    setImageUrl('');
+    setMediaList([]);
 
     setTimeout(() => setListSuccess(false), 4000);
   };
@@ -119,16 +169,109 @@ export default function SellerDashboard() {
                   required
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-xs text-zinc-400 font-semibold">Image URL</label>
+            </div>
+
+            {/* Media Upload Dropzone Section */}
+            <div className="space-y-2">
+              <label className="text-xs text-zinc-400 font-semibold">Media Assets (Upload Images or Video)</label>
+              
+              <div 
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    simulateFileUpload(e.dataTransfer.files);
+                  }
+                }}
+                className={`border-2 border-dashed rounded-2xl p-6 text-center transition-all ${
+                  dragOver ? 'border-brand-500 bg-brand-950/10' : 'border-zinc-800 bg-zinc-900/30 hover:border-zinc-700'
+                }`}
+              >
                 <input 
-                  type="text" 
-                  placeholder="Paste Unsplash or media image path"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-dark-border text-white text-sm outline-none focus:border-brand-500 transition-all"
+                  type="file" 
+                  id="media-file-input" 
+                  multiple 
+                  accept="image/*,video/*"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                      simulateFileUpload(e.target.files);
+                    }
+                  }}
+                  className="hidden"
                 />
+                
+                <label htmlFor="media-file-input" className="cursor-pointer space-y-2 block">
+                  <div className="flex justify-center text-zinc-500">
+                    <Image size={32} className="text-brand-500" />
+                  </div>
+                  <div className="text-xs text-zinc-400">
+                    <span className="text-brand-500 font-bold">Click to upload</span> or drag and drop
+                  </div>
+                  <div className="text-[10px] text-zinc-600">Supports PNG, JPG, WEBP, MP4, MOV (Max 50MB)</div>
+                </label>
               </div>
+
+              {/* Upload Progress Bar */}
+              {uploading && (
+                <div className="space-y-1.5 p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+                  <div className="flex justify-between text-[10px] text-zinc-400 font-semibold">
+                    <span className="flex items-center gap-1.5 animate-pulse">
+                      <span className="h-1.5 w-1.5 rounded-full bg-brand-500 animate-ping" />
+                      Uploading files to storage node...
+                    </span>
+                    <span className="font-mono">{uploadProgress}%</span>
+                  </div>
+                  <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden">
+                    <div 
+                      className="bg-brand-500 h-full rounded-full transition-all duration-150"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Uploaded media previews */}
+              {mediaList.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                  {mediaList.map((media) => (
+                    <div key={media.id} className="relative rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden h-24 group">
+                      {media.type === 'video' ? (
+                        <video 
+                          src={media.url} 
+                          className="w-full h-full object-cover" 
+                          muted 
+                          playsInline
+                        />
+                      ) : (
+                        <img 
+                          src={media.url} 
+                          alt="preview" 
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                      
+                      {/* Media type tag */}
+                      <span className="absolute bottom-1 right-1 text-[8px] bg-black/80 px-1.5 py-0.5 rounded text-zinc-400 font-bold uppercase tracking-wider">
+                        {media.type}
+                      </span>
+
+                      {/* Remove Overlay */}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMedia(media.id)}
+                        className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-xs font-bold text-red-400 hover:text-red-300 transition-all"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="space-y-1">
